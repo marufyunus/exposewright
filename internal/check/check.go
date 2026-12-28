@@ -328,6 +328,9 @@ func (s *scan) identify() error {
 		return fmt.Errorf("could not confirm that %s is the server %s, so this is not tested.\n"+
 			"The site has no name in the configuration, and none of its files came back the same", s.door.Host, s.snap.Host)
 	}
+	if matched == 0 && s.home.Status >= 500 {
+		return fmt.Errorf("%s answers with the error %d, so nothing can be tested. Repair the site first", s.door.URL("/"), s.home.Status)
+	}
 	public := false
 	known := false
 	for _, a := range s.snap.Addresses {

@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"os"
@@ -566,6 +567,12 @@ foreach ($n in 'ew-shop','ew-clean') { if ((Get-Website $n).State -ne 'Started')
 	text = strings.Replace(text, "<requestFiltering>", "<requestFiltering><fileExtensions>"+types+"</fileExtensions>", 1)
 	os.WriteFile(root+`\`+web, []byte(text), 0o644)
 	time.Sleep(3 * time.Second)
+	request, _ := http.NewRequest("GET", "http://127.0.0.1:8101/", nil)
+	request.Host = "shop.test:8101"
+	if answer, err := http.DefaultClient.Do(request); err != nil || answer.StatusCode != 200 {
+		body, _ := io.ReadAll(answer.Body)
+		t.Fatalf("a suggested change broke the site:\n%s\n%s", text, body)
+	}
 	expect(t, scan(t, collectWith(t, "powershell"), "http://shop.test:8101"), []want{
 		{"fixed-machine-key", "", "machineKey", ""},
 		{"missing-headers", "Content-Security-Policy", "", ""},
