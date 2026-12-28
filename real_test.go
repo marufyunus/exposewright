@@ -673,7 +673,11 @@ func TestWindowsRemote(t *testing.T) {
 			if by == "winrm" {
 				s, err = collect.WinRM("localhost", "")
 			} else {
-				s, err = collect.SSH(os.Getenv("EXPOSEWRIGHT_TEST_SSH"), "")
+				for range 15 { // it once stopped now and then
+					if s, err = collect.SSH(os.Getenv("EXPOSEWRIGHT_TEST_SSH"), ""); err != nil {
+						break
+					}
+				}
 			}
 			if err != nil {
 				t.Fatal(err)
