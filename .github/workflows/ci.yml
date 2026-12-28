@@ -47,7 +47,7 @@ jobs:
           cache: false
       - name: Install IIS with ASP.NET
         shell: powershell
-        run: Install-WindowsFeature Web-Server, Web-Asp-Net45, Web-Dir-Browsing, Web-Static-Content, Web-Filtering, Web-Scripting-Tools | Format-List
+        run: Install-WindowsFeature Web-Server, Web-Asp-Net45, Web-Dir-Browsing, Web-Static-Content, Web-Filtering, Web-Url-Auth, Web-Scripting-Tools | Format-List
       - name: Turn on PowerShell remoting and SSH
         shell: powershell
         run: |

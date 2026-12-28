@@ -439,6 +439,9 @@ func (a *apacheSite) whyRuleFails(s *Site, r Rule, target string) Cause {
 		for _, l := range b.all("location") {
 			if l.pos == r.Pos {
 				c.Text = "A Location section protects one address, not the folder behind it"
+				if _, ok := within(target, r.URL, true); ok && s.Windows && !strings.HasPrefix(target, r.URL) {
+					c.Text = "A Location section tells capital letters apart, but Windows does not when it opens the file"
+				}
 				if dir := s.FileOf(r.URL); dir != "" {
 					c.Fix = "# protect the folder itself\n<Directory \"" + dir + "\">\n    # move the rules of the Location section here\n</Directory>"
 				}

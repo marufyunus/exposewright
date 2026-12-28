@@ -269,6 +269,42 @@ server {
 		t.Error("a site that is not on this server was tested")
 	}
 	overSSH(t, "http://shop.test:8081")
+
+	// The suggested changes have to work.
+	for _, f := range r.Findings {
+		_, lines, _ := strings.Cut(f.Fix, "\n")
+		switch f.ID {
+		case "exposed-file":
+			if strings.Contains(f.Fix, "above") || strings.Count(text, lines) == 0 {
+				text = strings.Replace(text, "    location /files/ {", lines+"\n    location /files/ {", 1)
+			}
+		case "alias-trap":
+			text = strings.Replace(text, "location /static {", f.Fix, 1)
+		case "open-rule":
+			if strings.HasPrefix(lines, "location") {
+				text = strings.Replace(text, "location /private/ {", lines, 1)
+			}
+		case "folder-listing":
+			text = strings.Replace(text, "autoindex on;", f.Fix, 1)
+		case "status-page":
+			text = strings.Replace(text, "stub_status;", "stub_status; "+f.Fix, 1)
+		case "lost-header":
+			text = strings.Replace(text, `add_header Cache-Control "max-age=86400";`, `add_header Cache-Control "max-age=86400";`+"\n"+f.Fix, 1)
+		}
+	}
+	os.WriteFile(conf, []byte(text), 0o644)
+	command(t, "nginx", "-t")
+	command(t, "nginx", "-s", "reload")
+	time.Sleep(time.Second)
+	if s, err = collect.Local(); err != nil {
+		t.Fatal(err)
+	}
+	expect(t, scan(t, s, "http://shop.test:8081"), []want{
+		{"open-rule", "through the site assets.test", "", ""},
+		{"backend-open", "9099", "", ""},
+		{"forgotten-site", "staging.shop.test", "", conf},
+		{"forgotten-site", "assets.test", "", conf},
+	})
 }
 
 func overSSH(t *testing.T, url string) {
@@ -366,7 +402,8 @@ func TestApache(t *testing.T) {
 		t.Fatal(err)
 	}
 	noSecrets(t, s)
-	expect(t, scan(t, s, "http://shop.test:8091"), []want{
+	r := scan(t, s, "http://shop.test:8091")
+	expect(t, r, []want{
 		{"exposed-file", "/old/db.sql", "AllowOverride is None", lineOf(t, conf, "AllowOverride None")},
 		{"exposed-file", "/.env", "Apache serves it", conf},
 		{"exposed-file", "/.git/config", "Apache serves it", conf},
@@ -377,6 +414,38 @@ func TestApache(t *testing.T) {
 		{"trace-method", "", "TRACE", conf},
 	})
 	expect(t, scan(t, s, "http://clean.test:8092"), nil)
+
+	// The suggested changes have to work.
+	for _, f := range r.Findings {
+		fix := f.Fix
+		switch f.ID {
+		case "folder-listing":
+			text = strings.Replace(text, "Options Indexes FollowSymLinks", fix, 1)
+			continue
+		case "open-rule":
+			fix = strings.Replace(fix, "# move the rules of the Location section here", "Require all denied", 1)
+		case "status-page":
+			text = strings.Replace(text, "SetHandler server-status", "SetHandler server-status\n    Require ip 192.0.2.10", 1)
+			continue
+		case "trace-method":
+			text = strings.Replace(text, "TraceEnable on", fix, 1)
+			continue
+		}
+		text = strings.Replace(text, "    ServerName shop.test\n", "    ServerName shop.test\n"+fix+"\n", 1)
+	}
+	os.WriteFile(conf, []byte(text), 0o644)
+	command(t, "apache2ctl", "configtest")
+	command(t, "apache2ctl", "restart")
+	time.Sleep(2 * time.Second)
+	if s, err = collect.Local(); err != nil {
+		t.Fatal(err)
+	}
+	after := scan(t, s, "http://shop.test:8091")
+	for _, f := range after.Findings {
+		if f.ID != "missing-headers" { // a Content-Security-Policy has no ready line
+			t.Errorf("still there after the fix: %s %v", f.Title, f.URLs)
+		}
+	}
 }
 
 func TestIIS(t *testing.T) {
@@ -445,11 +514,13 @@ Start-Service W3SVC
 foreach ($n in 'ew-shop','ew-clean') { if ((Get-Website $n).State -ne 'Started') { Start-Website $n } }`)
 	time.Sleep(3 * time.Second)
 	web := `shop\web.config`
+	var last *check.Report
 	for _, by := range []string{"powershell", "python"} {
 		t.Run(by, func(t *testing.T) {
 			s := collectWith(t, by)
 			noSecrets(t, s)
-			expect(t, scan(t, s, "http://shop.test:8101"), []want{
+			last = scan(t, s, "http://shop.test:8101")
+			expect(t, last, []want{
 				{"exposed-file", "/old/db.sql", "mimeMap", lineOf(t, root+`\`+web, `".*"`)},
 				{"exposed-file", "/.env", "mimeMap", lineOf(t, root+`\`+web, `".*"`)},
 				{"exposed-file", "/.git/config", "without an extension", lineOf(t, root+`\`+web, `"."`)},
@@ -464,6 +535,41 @@ foreach ($n in 'ew-shop','ew-clean') { if ((Get-Website $n).State -ne 'Started')
 			expect(t, scan(t, s, "http://clean.test:8102"), nil)
 		})
 	}
+
+	// The suggested changes have to work.
+	raw, _ := os.ReadFile(root + `\` + web)
+	text, segments, types := string(raw), "", ""
+	between := func(text, from, to string) string {
+		_, rest, _ := strings.Cut(text, from)
+		inner, _, _ := strings.Cut(rest, to)
+		return inner
+	}
+	for _, f := range last.Findings {
+		switch f.ID {
+		case "exposed-file":
+			segments += between(f.Fix, "<hiddenSegments>", "</hiddenSegments>")
+			types += between(f.Fix, "<fileExtensions>", "</fileExtensions>")
+		case "open-rule":
+			text = strings.Replace(text, `<location path="members">`, `<location path="members"><system.webServer><security><authorization>`+
+				between(f.Fix, "<authorization>", "</authorization>")+`</authorization></security></system.webServer>`, 1)
+		case "folder-listing":
+			text = strings.Replace(text, `<directoryBrowse enabled="true" />`, `<directoryBrowse enabled="false" />`, 1)
+		case "trace":
+			text = strings.Replace(text, `<trace enabled="true" localOnly="false" />`, f.Fix, 1)
+		case "detailed-errors":
+			text = strings.Replace(text, `<customErrors mode="Off" />`, f.Fix, 1)
+		case "missing-headers":
+			text = strings.Replace(text, "<staticContent>", strings.TrimSuffix(strings.TrimPrefix(f.Fix, "<system.webServer>"), "</system.webServer>")+"<staticContent>", 1)
+		}
+	}
+	text = strings.Replace(text, `<add segment="closed" />`, `<add segment="closed" />`+segments, 1)
+	text = strings.Replace(text, "<requestFiltering>", "<requestFiltering><fileExtensions>"+types+"</fileExtensions>", 1)
+	os.WriteFile(root+`\`+web, []byte(text), 0o644)
+	time.Sleep(3 * time.Second)
+	expect(t, scan(t, collectWith(t, "powershell"), "http://shop.test:8101"), []want{
+		{"fixed-machine-key", "", "machineKey", ""},
+		{"missing-headers", "Content-Security-Policy", "", ""},
+	})
 }
 
 // collectWith runs a script by itself on this machine, the way someone without
@@ -627,6 +733,7 @@ TraceEnable off
 			expect(t, scan(t, s, "http://shop.test:8121"), []want{
 				{"exposed-file", "/old/db.sql", "Apache serves it", "httpd.conf"},
 				{"exposed-file", "/.env", "Apache serves it", "httpd.conf"},
+				{"open-rule", "/Closed/plan.txt", "capital letters", "line 18"},
 				{"missing-headers", "", "", "httpd.conf"},
 			})
 		})
