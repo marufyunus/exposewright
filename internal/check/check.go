@@ -199,6 +199,9 @@ func Run(o Options, inside *snap.Snapshot) (*Report, error) {
 			return nil, err
 		}
 	}
+	if s.home.Status >= 400 {
+		s.note("The start page returned %d, so the checks of its headers say little", s.home.Status)
+	}
 	s.encryption()
 	if s.site != nil {
 		s.files()
@@ -307,9 +310,15 @@ func same(c *probe.Client, url, mark string) (bool, *probe.Response) {
 // identify makes sure that the site and the server belong together, by
 // comparing a few public files.
 func (s *scan) identify() error {
-	list := s.samples(s.site, 12)
-	matched := 0
+	list := s.samples(s.site, 200)
+	matched, tried := 0, 0
 	for _, x := range list {
+		if strings.HasPrefix(x.url, "/icons/") { // every Apache has the same ones
+			continue
+		}
+		if tried++; tried > 12 {
+			break
+		}
 		if ok, _ := same(s.door, x.url, x.mark); ok {
 			matched++
 			break

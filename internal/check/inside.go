@@ -532,6 +532,9 @@ func (s *scan) others() {
 // extras confirms problems that the configuration suggests.
 func (s *scan) extras() {
 	for _, x := range s.site.Extras() {
+		if ip := net.ParseIP(s.door.Address); x.Limited && (s.Local || ip != nil && ip.IsLoopback()) {
+			continue // this machine is one of those that may see it
+		}
 		f := Finding{ID: x.ID, Severity: x.Severity, Title: x.Title, Detail: x.Detail}
 		if x.URL != "" {
 			r, err := s.door.Get(x.URL)

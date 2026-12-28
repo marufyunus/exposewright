@@ -489,7 +489,7 @@ func (a *apacheSite) extra(s *Site) (found []Extra) {
 				found = append(found, Extra{ID: "status-page", Severity: "medium", Title: "Strangers can see the Apache " + strings.TrimPrefix(strings.ToLower(h.arg(0)), "server-") + " page",
 					Detail: "It shows the addresses that visitors open, or the whole configuration",
 					Cause:  Cause{Text: "Nothing limits who may see it, or a proxy in front makes every visitor look local", Pos: l.pos, Fix: "<Location \"" + l.arg(0) + "\">\n    Require ip 192.0.2.10    # your own address\n</Location>"},
-					URL:    l.arg(0), Sign: sign})
+					URL:    l.arg(0), Sign: sign, Limited: len(apacheKinds(l)) > 0})
 			}
 		}
 	}

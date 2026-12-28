@@ -287,19 +287,25 @@ func (e *iis) rules(s *Site) {
 func (e *iis) whyServed(s *Site, target, file string) Cause {
 	c := Cause{Pos: s.Pos, Text: "Nothing in the request filtering of this site refuses the file"}
 	ext := strings.ToLower(path.Ext(file))
+	name := path.Base(file)
+	if !strings.Contains(name, ".") {
+		ext = "."
+	}
+	exact := false
 	for _, m := range e.effective(target, "system.webServer", "staticContent") {
 		switch have := strings.ToLower(m.attr("fileExtension")); {
-		case have == ".*" || have == "*" || have == ".":
+		case have == ext && have == ".":
+			exact = true
+			c.Pos, c.Text = m.pos, "A mimeMap for \".\" makes IIS serve files without an extension. Without it, IIS refuses them"
+		case have == ext:
+			exact = true
+			c.Pos, c.Text = m.pos, "IIS allows downloads of the type "+ext+" here"
+		case (have == ".*" || have == "*") && !exact:
 			c.Pos, c.Text = m.pos, "A mimeMap for \""+have+"\" makes IIS serve files of any type. Without it, IIS refuses unknown types"
-			if have == "." {
-				c.Text = "A mimeMap for \".\" makes IIS serve files without an extension"
-			}
-		case have == ext && strings.Contains(strings.ToLower(m.pos.File), "web.config"):
-			c.Pos, c.Text = m.pos, "A mimeMap allows downloads of the type "+ext
 		}
 	}
 	base := path.Base(file)
-	if ext != "" && ext != base && !strings.Contains("|.zip|.txt|.json|.xml|.html|.7z|.gz|", "|"+ext+"|") {
+	if ext != "." && ext != base && !strings.Contains("|.zip|.txt|.json|.xml|.html|.7z|.gz|", "|"+ext+"|") {
 		c.Fix = "<system.webServer>\n  <security>\n    <requestFiltering>\n      <fileExtensions>\n        <add fileExtension=\"" + ext + "\" allowed=\"false\" />\n      </fileExtensions>\n    </requestFiltering>\n  </security>\n</system.webServer>"
 	} else {
 		if strings.Contains(target, "/.") {

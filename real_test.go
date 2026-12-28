@@ -25,7 +25,7 @@ import (
 // The tests in this file set up real web servers with planted mistakes, so
 // they only run on machines made for that: EXPOSEWRIGHT_TEST=nginx,apache or iis.
 func needs(t *testing.T, server string) {
-	if !strings.Contains(os.Getenv("EXPOSEWRIGHT_TEST"), server) {
+	if !strings.Contains(","+os.Getenv("EXPOSEWRIGHT_TEST")+",", ","+server+",") {
 		t.Skip("needs EXPOSEWRIGHT_TEST=" + server)
 	}
 }
@@ -143,11 +143,12 @@ func lineOf(t *testing.T, file, text string) string {
 
 func TestNginx(t *testing.T) {
 	needs(t, "nginx")
-	root, err := os.MkdirTemp("", "web")
+	root, err := os.MkdirTemp("/srv", "web")
 	if err != nil {
 		t.Fatal(err)
 	}
 	os.Chmod(root, 0o755)
+	t.Cleanup(func() { os.RemoveAll(root) })
 	shop(t, root+"/shop")
 	write(t, root, map[string]string{
 		"shop/old/.htaccess": "Require all denied\n",
@@ -287,11 +288,12 @@ func overSSH(t *testing.T, url string) {
 
 func TestApache(t *testing.T) {
 	needs(t, "apache")
-	root, err := os.MkdirTemp("", "web")
+	root, err := os.MkdirTemp("/srv", "web")
 	if err != nil {
 		t.Fatal(err)
 	}
 	os.Chmod(root, 0o755)
+	t.Cleanup(func() { os.RemoveAll(root) })
 	shop(t, root+"/shop")
 	write(t, root, map[string]string{
 		"shop/old/.htaccess":   "Require all denied\n",
@@ -331,6 +333,7 @@ func TestApache(t *testing.T) {
         SetHandler server-status
     </Location>
     Header set X-Content-Type-Options nosniff
+    TraceEnable on
 </VirtualHost>
 <VirtualHost *:8092>
     ServerName clean.test
@@ -450,7 +453,7 @@ foreach ($n in 'ew-shop','ew-clean') { if ((Get-Website $n).State -ne 'Started')
 				{"exposed-file", "/old/db.sql", "mimeMap", lineOf(t, root+`\`+web, `".*"`)},
 				{"exposed-file", "/.env", "mimeMap", lineOf(t, root+`\`+web, `".*"`)},
 				{"exposed-file", "/.git/config", "without an extension", lineOf(t, root+`\`+web, `"."`)},
-				{"exposed-file", "/extra/backup-2026.zip", "refuses the file", "applicationHost.config"},
+				{"exposed-file", "/extra/backup-2026.zip", "IIS allows downloads of the type .zip", "applicationHost.config"},
 				{"folder-listing", "/files/", "browsing", lineOf(t, root+`\`+web, "directoryBrowse")},
 				{"open-rule", "/members/list.txt", "only cover ASP.NET", lineOf(t, root+`\`+web, "<authorization>")},
 				{"trace", "/trace.axd", "localOnly", lineOf(t, root+`\`+web, "<trace")},

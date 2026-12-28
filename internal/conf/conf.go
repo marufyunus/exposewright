@@ -131,6 +131,7 @@ type Extra struct {
 	Detail              string
 	Cause               Cause
 	URL, Sign           string
+	Limited             bool // only some addresses may see it
 }
 
 func (s *Site) WhyServed(url, file string) Cause       { return s.engine.whyServed(s, url, file) }
