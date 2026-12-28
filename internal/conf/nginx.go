@@ -563,7 +563,7 @@ func (n *nginxSite) extra(s *Site) (found []Extra) {
 				_, pattern := locationParts(l)
 				found = append(found, Extra{ID: "status-page", Severity: "low", Title: "Strangers can see the nginx status page",
 					Cause: Cause{Text: "stub_status is on without a limit on who may see it", Pos: d[0].pos, Fix: "allow 127.0.0.1;\ndeny all;"},
-					URL:   pattern, Sign: "Active connections"})
+					URL:   pattern, Sign: "Active connections", Limited: len(nginxKinds(l)) > 0})
 			}
 			walk(l)
 		}

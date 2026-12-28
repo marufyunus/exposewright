@@ -548,3 +548,87 @@ http {
 		})
 	}
 }
+
+// TestWindowsRemote reads the IIS of this machine over PowerShell remoting and
+// over SSH, as if it were another one.
+func TestWindowsRemote(t *testing.T) {
+	for _, by := range []string{"winrm", "winssh"} {
+		t.Run(by, func(t *testing.T) {
+			needs(t, by)
+			var s *snap.Snapshot
+			var err error
+			if by == "winrm" {
+				s, err = collect.WinRM("localhost", "")
+			} else {
+				s, err = collect.SSH(os.Getenv("EXPOSEWRIGHT_TEST_SSH"), "", false)
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			iis := false
+			for _, v := range s.Servers {
+				iis = iis || v.Kind == "iis" && len(v.Files) > 0
+			}
+			if !iis || !s.Admin {
+				t.Errorf("IIS found: %v, administrator: %v, notes: %v", iis, s.Admin, s.Notes)
+			}
+		})
+	}
+}
+
+func TestWindowsApache(t *testing.T) {
+	needs(t, "winapache")
+	found, _ := filepath.Glob(`C:\tools\Apache*\bin\httpd.exe`)
+	if len(found) == 0 {
+		t.Skip("Apache is not installed here")
+	}
+	home := filepath.Dir(filepath.Dir(found[0]))
+	root := `C:\apache-exposewright`
+	os.RemoveAll(root)
+	shop(t, root+`\shop`)
+	conf := root + `\httpd.conf`
+	os.WriteFile(conf, []byte(`ServerRoot "`+filepath.ToSlash(home)+`"
+Listen 8121
+ServerName shop.test
+LoadModule authz_core_module modules/mod_authz_core.so
+LoadModule dir_module modules/mod_dir.so
+LoadModule mime_module modules/mod_mime.so
+DocumentRoot "C:/apache-exposewright/shop"
+ErrorLog "C:/apache-exposewright/error.log"
+PidFile "C:/apache-exposewright/httpd.pid"
+TraceEnable off
+<Directory "C:/apache-exposewright/shop">
+    AllowOverride None
+    Require all granted
+</Directory>
+<DirectoryMatch "/\.git">
+    Require all denied
+</DirectoryMatch>
+<Location "/closed">
+    Require all denied
+</Location>
+`), 0o644)
+	web := exec.Command(found[0], "-f", conf)
+	if err := web.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { exec.Command("taskkill", "/f", "/im", "httpd.exe").Run() })
+	time.Sleep(3 * time.Second)
+	for _, by := range []string{"powershell", "python"} {
+		t.Run(by, func(t *testing.T) {
+			flag := map[string]string{"powershell": "-Config", "python": "--config"}[by]
+			s := collectWith(t, by, flag, conf)
+			for i, v := range s.Servers {
+				if v.Kind == "apache" {
+					s.Servers = s.Servers[i : i+1]
+					break
+				}
+			}
+			expect(t, scan(t, s, "http://shop.test:8121"), []want{
+				{"exposed-file", "/old/db.sql", "Apache serves it", "httpd.conf"},
+				{"exposed-file", "/.env", "Apache serves it", "httpd.conf"},
+				{"missing-headers", "", "", "httpd.conf"},
+			})
+		})
+	}
+}
