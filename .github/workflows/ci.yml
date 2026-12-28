@@ -1,0 +1,55 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+          cache: false
+      - run: test -z "$(gofmt -l .)"
+      - run: go vet ./...
+      - name: Install the web servers and a login for the SSH test
+        run: |
+          sudo apt-get update -q && sudo apt-get install -yq openssh-server nginx apache2
+          sudo systemctl stop nginx apache2 || true
+          sudo mkdir -p /run/sshd /root/.ssh && sudo ssh-keygen -A
+          sudo ssh-keygen -q -t ed25519 -N "" -f /root/.ssh/id_ed25519
+          mkdir -p ~/.ssh && sudo cat /root/.ssh/id_ed25519.pub >> ~/.ssh/authorized_keys
+          chmod 700 ~ ~/.ssh && chmod 600 ~/.ssh/authorized_keys
+          sudo systemctl restart ssh || sudo /usr/sbin/sshd
+          sudo sh -c 'ssh-keyscan 127.0.0.1 > /root/.ssh/known_hosts'
+      - name: Test against nginx and Apache
+        run: sudo env PATH="$PATH" CGO_ENABLED=0 EXPOSEWRIGHT_TEST=nginx,apache EXPOSEWRIGHT_TEST_SSH="$USER@127.0.0.1" go test -v ./...
+      - name: Build for other systems
+        run: |
+          for t in linux/arm64 linux/arm windows/amd64 windows/arm64 darwin/arm64 darwin/amd64; do
+            CGO_ENABLED=0 GOOS=${t%/*} GOARCH=${t#*/} go build -o /dev/null .
+          done
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+          cache: false
+      - name: Install IIS with ASP.NET
+        shell: powershell
+        run: Install-WindowsFeature Web-Server, Web-Asp-Net45, Web-Dir-Browsing, Web-Static-Content, Web-Filtering, Web-Scripting-Tools | Format-List
+      - name: Test against IIS and nginx
+        shell: powershell
+        env:
+          EXPOSEWRIGHT_TEST: iis,winnginx
+        run: go test -v ./...

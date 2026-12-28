@@ -1,0 +1,128 @@
+// Copyright 2026 Maruf Yunus
+// SPDX-License-Identifier: Apache-2.0
+
+// Package collect holds the two scripts that read a server, and runs them on
+// this machine, over SSH or over PowerShell remoting.
+package collect
+
+import (
+	"bytes"
+	_ "embed"
+	"encoding/base64"
+	"encoding/binary"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"runtime"
+	"strings"
+	"unicode/utf16"
+
+	"github.com/marufyunus/exposewright/internal/snap"
+)
+
+//go:embed collect.py
+var python string
+
+//go:embed collect.ps1
+var powershell string
+
+// Python returns the collector for Python 3.
+func Python() string { return strings.Replace(python, "@RISKY@", snap.RiskyPattern, 1) }
+
+// PowerShell returns the collector for Windows PowerShell 5.1 and later.
+func PowerShell() string {
+	return strings.Replace(powershell, "@RISKY@", strings.ReplaceAll(snap.RiskyPattern, "'", "''"), 1)
+}
+
+// readAll makes PowerShell read a whole script from its input. Passing the
+// script itself on the command line would exceed the limit of Windows.
+const readAll = `$ProgressPreference='SilentlyContinue';$s=[Console]::In.ReadToEnd();& ([scriptblock]::Create($s)) -Out '-'`
+
+func encoded(script string) string {
+	units := utf16.Encode([]rune(script))
+	raw := make([]byte, 2*len(units))
+	for i, u := range units {
+		binary.LittleEndian.PutUint16(raw[2*i:], u)
+	}
+	return base64.StdEncoding.EncodeToString(raw)
+}
+
+func powershellCommand() []string {
+	return []string{"powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-EncodedCommand", encoded(readAll)}
+}
+
+func run(input string, name string, args ...string) (*snap.Snapshot, error) {
+	var out, problems bytes.Buffer
+	cmd := exec.Command(name, args...)
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = strings.NewReader(input), &out, &problems
+	if err := cmd.Run(); err != nil {
+		text := strings.TrimSpace(problems.String())
+		if text == "" {
+			text = strings.TrimSpace(out.String())
+		}
+		if len(text) > 600 {
+			text = text[len(text)-600:]
+		}
+		return nil, fmt.Errorf("%s: %w\n%s", name, err, text)
+	}
+	return snap.Parse(out.Bytes())
+}
+
+// Local reads this machine.
+func Local() (*snap.Snapshot, error) {
+	if runtime.GOOS == "windows" {
+		c := powershellCommand()
+		return run(PowerShell(), c[0], c[1:]...)
+	}
+	return run(Python(), "python3", "-", "--out", "-")
+}
+
+// SSH reads another machine through the ssh program, with its keys, agent and
+// settings.
+func SSH(host string, port string, sudo bool) (*snap.Snapshot, error) {
+	if strings.HasPrefix(host, "-") {
+		return nil, errors.New("this is not a host name: " + host)
+	}
+	base := []string{"-o", "ConnectTimeout=15"}
+	if port != "" {
+		base = append(base, "-p", port)
+	}
+	base = append(base, host)
+	probe := exec.Command("ssh", append(base, "uname -s")...)
+	probe.Stdin = os.Stdin
+	var problems bytes.Buffer
+	probe.Stderr = &problems
+	err := probe.Run()
+	var exit *exec.ExitError
+	if errors.As(err, &exit) && exit.ExitCode() == 255 || err != nil && exit == nil {
+		return nil, fmt.Errorf("ssh to %s did not work: %s", host, strings.TrimSpace(problems.String()))
+	}
+	if err != nil { // no uname, so this is Windows
+		return run(PowerShell(), "ssh", append(base, strings.Join(powershellCommand(), " "))...)
+	}
+	command := "python3 - --out -"
+	if sudo {
+		command = "sudo -n " + command
+	}
+	return run(Python(), "ssh", append(base, command)...)
+}
+
+// WinRM reads another Windows machine through PowerShell remoting. That needs
+// Windows on this side too.
+func WinRM(host, user string) (*snap.Snapshot, error) {
+	if runtime.GOOS != "windows" {
+		return nil, errors.New("--winrm uses the PowerShell remoting of Windows, so it works from a Windows machine only.\n" +
+			"From here, run the script on the server instead: exposewright script powershell > collect.ps1")
+	}
+	quote := func(s string) string { return "'" + strings.ReplaceAll(s, "'", "''") + "'" }
+	login := ""
+	if user != "" {
+		login = " -Credential (Get-Credential -UserName " + quote(user) + " -Message 'exposewright')"
+	}
+	script := `$ErrorActionPreference='Stop';$ProgressPreference='SilentlyContinue';$s=[Console]::In.ReadToEnd();` +
+		`Invoke-Command -ComputerName ` + quote(host) + login +
+		` -ScriptBlock { param($s) & ([scriptblock]::Create($s)) -Out '-' } -ArgumentList $s`
+	args := []string{"-NoProfile", "-ExecutionPolicy", "Bypass", "-EncodedCommand", encoded(script)}
+	return run(PowerShell(), "powershell", args...)
+}
