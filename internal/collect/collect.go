@@ -106,12 +106,13 @@ func SSH(host string, port string) (*snap.Snapshot, error) {
 	probe := exec.Command("ssh", append(base, "uname -s")...)
 	var problems bytes.Buffer
 	probe.Stderr = &problems
-	err := probe.Run()
+	system, err := probe.Output()
 	var exit *exec.ExitError
 	if errors.As(err, &exit) && exit.ExitCode() == 255 || err != nil && exit == nil {
 		return nil, fmt.Errorf("ssh to %s did not work: %s", host, strings.TrimSpace(problems.String()))
 	}
-	if err != nil { // no uname, so this is Windows
+	// Windows has no uname, or one from Git or Cygwin that says so.
+	if name := strings.ToUpper(string(system)); err != nil || strings.Contains(name, "_NT") {
 		return run(PowerShell(), "ssh", append(base, strings.Join(powershellCommand(), " "))...)
 	}
 	return run(Python(), "ssh", append(base, asRoot)...)
