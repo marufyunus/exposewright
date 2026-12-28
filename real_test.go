@@ -314,7 +314,7 @@ func overSSH(t *testing.T, url string) {
 		return
 	}
 	var out, problems bytes.Buffer
-	if code := cli.Main([]string{"check", url, "--via", login, "--address", "127.0.0.1", "--rate", "500"}, "test", &out, &problems); code != 1 {
+	if code := cli.Main([]string{url, login, "--address", "127.0.0.1", "--rate", "500"}, "test", &out, &problems); code != 1 {
 		t.Errorf("over SSH the exit code is %d: %s", code, problems.String())
 	}
 	t.Log(out.String())
@@ -560,7 +560,7 @@ foreach ($n in 'ew-shop','ew-clean') { if ((Get-Website $n).State -ne 'Started')
 		case "detailed-errors":
 			text = strings.Replace(text, `<customErrors mode="Off" />`, f.Fix, 1)
 		case "missing-headers":
-			text = strings.Replace(text, "<staticContent>", strings.TrimSuffix(strings.TrimPrefix(f.Fix, "<system.webServer>"), "</system.webServer>")+"<staticContent>", 1)
+			text = strings.Replace(text, "<staticContent>", between(f.Fix, "<system.webServer>", "</system.webServer>")+"<staticContent>", 1)
 		}
 	}
 	text = strings.Replace(text, `<add segment="closed" />`, `<add segment="closed" />`+segments, 1)
@@ -673,7 +673,7 @@ func TestWindowsRemote(t *testing.T) {
 			if by == "winrm" {
 				s, err = collect.WinRM("localhost", "")
 			} else {
-				s, err = collect.SSH(os.Getenv("EXPOSEWRIGHT_TEST_SSH"), "", false)
+				s, err = collect.SSH(os.Getenv("EXPOSEWRIGHT_TEST_SSH"), "")
 			}
 			if err != nil {
 				t.Fatal(err)

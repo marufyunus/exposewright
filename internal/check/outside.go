@@ -163,20 +163,26 @@ func (s *scan) headers() {
 			}
 		}
 	}
-	var missing, fixes []string
+	var missing []string
+	var ready [][2]string
 	for _, w := range wanted {
 		if _, ok := set[w.name]; ok || arrives(page, w.name) || w.name == "Strict-Transport-Security" && !s.door.TLS {
 			continue
 		}
 		missing = append(missing, w.name)
-		if w.value != "" && s.site != nil {
-			fixes = append(fixes, s.site.HeaderFix(w.name, w.value))
-		} else if w.value != "" {
-			fixes = append(fixes, w.name+": "+w.value)
+		if w.value != "" {
+			ready = append(ready, [2]string{w.name, w.value})
 		}
 	}
 	if len(missing) > 0 && page.Status == 200 && strings.Contains(page.Header.Get("Content-Type"), "html") {
-		cause := conf.Cause{Text: "Nothing sets them", Fix: strings.Join(fixes, "\n")}
+		cause := conf.Cause{Text: "Nothing sets them"}
+		for _, h := range ready {
+			cause.Fix += h[0] + ": " + h[1] + "\n"
+		}
+		cause.Fix = strings.TrimSpace(cause.Fix)
+		if s.site != nil && len(ready) > 0 {
+			cause.Fix = s.site.HeaderFix(ready)
+		}
 		if s.site != nil {
 			cause.Pos = s.site.Pos
 			cause = s.ahead(cause)

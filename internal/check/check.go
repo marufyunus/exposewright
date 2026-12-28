@@ -155,11 +155,28 @@ func each[T any](items []T, work func(T)) {
 
 func random() string { return "exposewright-" + strconv.FormatUint(rand.Uint64(), 36) }
 
-// Run does the whole scan. The snapshot may be nil, for a look from outside only.
+var errSilent = errors.New("does not answer")
+
+// Run does the whole scan. The snapshot may be nil, for a look from outside
+// only. Without a scheme it tries https first, and then http.
 func Run(o Options, inside *snap.Snapshot) (*Report, error) {
-	if !strings.Contains(o.URL, "://") {
-		o.URL = "https://" + o.URL
+	if strings.Contains(o.URL, "://") {
+		return run(o, inside)
 	}
+	name := o.URL
+	o.URL = "https://" + name
+	r, err := run(o, inside)
+	if !errors.Is(err, errSilent) {
+		return r, err
+	}
+	o.URL = "http://" + name
+	if r, plain := run(o, inside); plain == nil {
+		return r, nil
+	}
+	return nil, err
+}
+
+func run(o Options, inside *snap.Snapshot) (*Report, error) {
 	u, err := url.Parse(o.URL)
 	if err != nil || u.Hostname() == "" || u.Scheme != "http" && u.Scheme != "https" {
 		return nil, errors.New("this is not the address of a website: " + o.URL)
@@ -189,7 +206,7 @@ func Run(o Options, inside *snap.Snapshot) (*Report, error) {
 		}
 	}
 	if s.home, err = s.door.Get("/"); err != nil {
-		return nil, fmt.Errorf("%s does not answer: %w", s.door.URL("/"), err)
+		return nil, fmt.Errorf("%s %w: %v", s.door.URL("/"), errSilent, err)
 	}
 	if s.miss, err = s.door.Get("/" + random()); err != nil {
 		return nil, err

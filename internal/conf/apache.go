@@ -4,6 +4,7 @@
 package conf
 
 import (
+	"fmt"
 	"net/url"
 	"path"
 	"regexp"
@@ -469,8 +470,12 @@ func (a *apacheSite) whyNoHeader(s *Site, h Header, target string) Cause {
 	return c
 }
 
-func (a *apacheSite) headerFix(s *Site, name, value string) string {
-	return "Header always set " + name + " \"" + value + "\""
+func (a *apacheSite) headerFix(s *Site, headers [][2]string) string {
+	var lines []string
+	for _, h := range headers {
+		lines = append(lines, fmt.Sprintf("Header always set %s \"%s\"", h[0], h[1]))
+	}
+	return strings.Join(lines, "\n")
 }
 
 func (a *apacheSite) tlsFix(s *Site) Cause {

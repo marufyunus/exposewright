@@ -15,6 +15,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"testing"
@@ -176,6 +177,36 @@ func TestCommandLine(t *testing.T) {
 	run(2, "check", "ftp://a.test")
 	run(2, "check", url, "--via", "-oProxyCommand=x")
 	run(2, "script", "perl")
+	if text := run(1, url, "--short"); strings.Contains(text, "Proof") || !strings.Contains(text, "without encryption") {
+		t.Error(text)
+	}
+	run(1, strings.TrimPrefix(url, "http://"), "--short") // finds out by itself that there is no https
+	run(2, url, "missing.json")
+	run(2, url, "a", "b")
+	t.Chdir(t.TempDir())
+	guide := func(code int, answers string, words ...string) {
+		t.Helper()
+		var out bytes.Buffer
+		if got := cli.Guide(strings.NewReader(answers), "test", &out, &out); got != code {
+			t.Errorf("the guide returned %d instead of %d: %s", got, code, out.String())
+		}
+		for _, w := range words {
+			if !strings.Contains(out.String(), w) {
+				t.Errorf("the guide does not say %q: %s", w, out.String())
+			}
+		}
+	}
+	last := map[bool]string{true: "6", false: "5"}[runtime.GOOS == "windows"]
+	script := map[bool]string{true: "4", false: "3"}[runtime.GOOS == "windows"]
+	guide(1, url+"\nx\n"+last+"\n", "without encryption", "Next time", "exposewright "+url)
+	guide(0, "\n"+url+"\n"+script+"\n", "Saved collect.ps1", "as administrator")
+	guide(2, "")
+	guide(2, url+"\n")
+	if raw, err := os.ReadFile("collect.ps1"); err != nil || !bytes.Contains(raw, []byte("param(")) {
+		t.Error("the script was not saved")
+	}
+	os.WriteFile("exposewright-WEB1.json", []byte("{}"), 0o644)
+	guide(2, url+"\n1\n", "Use exposewright-WEB1.json")
 	run(0, "version")
 }
 

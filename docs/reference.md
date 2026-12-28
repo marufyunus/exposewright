@@ -1,22 +1,26 @@
 # Reference
 
-## check
+## Scan
 
 ```
-exposewright check <address> [where the server is] [options]
+exposewright <website> [the way to its server] [options]
 ```
 
-| Where the server is | |
+Without `http://` or `https://` in front of the website, it tries https first and then http.
+
+| The way to the server | |
 |---|---|
-| `--via user@server` | Read it over SSH, on Linux or Windows. Uses your own `ssh` program with its keys and settings |
-| `--winrm server` | Read it over PowerShell remoting. Works from a Windows machine |
+| `admin@web1` | Read it over SSH, on Linux or Windows. Uses your own `ssh` program with its keys and settings, and `sudo` on the server if that works without a password |
+| `file.json` | Use the file that a script made on the server |
+| `--winrm web1` | Read it over PowerShell remoting. Works from a Windows machine |
 | `--local` | Read the machine you are on |
-| `--snapshot file.json` | Use the file that a script made on the server |
 | nothing | Look from outside only |
+
+In scripts of your own you can write `--via admin@web1` and `--snapshot file.json` as well.
 
 | Option | |
 |---|---|
-| `--sudo` | Use `sudo` on the server. It must work without asking for a password |
+| `--short` | Only the list of problems, without the details |
 | `--port N` | SSH port |
 | `--user name` | Ask for the password of this user, with `--winrm` |
 | `--address IP` | Connect here instead of looking up the name. Useful before a site goes live |
@@ -31,9 +35,9 @@ exposewright check <address> [where the server is] [options]
 
 Set `NO_COLOR` to print without colours, or `FORCE_COLOR` to keep them in a file.
 
-## script
+## Scripts
 
-`exposewright script powershell` and `exposewright script python` print the script that reads a server. Both write `exposewright-<host>.json` in the current folder.
+`exposewright script powershell` and `exposewright script python` save the script that reads a server as `collect.ps1` or `collect.py`, and say how to use it. Add `--print` to print it instead. Both scripts write `exposewright-<host>.json` in the current folder.
 
 | PowerShell | Python | |
 |---|---|---|

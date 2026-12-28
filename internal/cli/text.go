@@ -40,7 +40,27 @@ func indent(text, with string) string {
 	return with + strings.ReplaceAll(text, "\n", "\n"+with)
 }
 
-func printReport(out io.Writer, r *check.Report, compared bool) {
+// wrap breaks long text between words. Later lines line up with the first.
+func wrap(text string, left int) string {
+	const width = 96
+	var b strings.Builder
+	at := left
+	for i, w := range strings.Split(text, " ") {
+		n := len([]rune(w))
+		if i > 0 && at+1+n > width {
+			b.WriteString("\n" + strings.Repeat(" ", left))
+			at = left
+		} else if i > 0 {
+			b.WriteString(" ")
+			at++
+		}
+		b.WriteString(w)
+		at += n
+	}
+	return b.String()
+}
+
+func printReport(out io.Writer, r *check.Report, compared, short bool) {
 	p := colours(out)
 	where := "seen from outside only"
 	if r.Inside != "" {
@@ -51,6 +71,9 @@ func printReport(out io.Writer, r *check.Report, compared bool) {
 	}
 	fmt.Fprintf(out, "\n%s, %s\n\n", p.in("1", r.Target), where)
 	for _, s := range r.Steps {
+		if short {
+			break
+		}
 		sign := p.in("32", "✓")
 		if !s.OK {
 			sign = p.in("31", "✗")
@@ -67,9 +90,16 @@ func printReport(out io.Writer, r *check.Report, compared bool) {
 			news++
 			tag = p.in("1;35", "  new")
 		}
+		if short {
+			fmt.Fprintf(out, "  %s  %s%s\n", p.in(paint[f.Severity], fmt.Sprintf("%-6s", strings.ToUpper(f.Severity))), f.Title, tag)
+			if f.Where != "" {
+				fmt.Fprintf(out, "          %s\n", p.in("2", f.Where))
+			}
+			continue
+		}
 		fmt.Fprintf(out, "\n%s  %s%s\n", p.in(paint[f.Severity], strings.ToUpper(f.Severity)), p.in("1", f.Title), tag)
 		if f.Detail != "" {
-			fmt.Fprintf(out, "  %s\n", f.Detail)
+			fmt.Fprintf(out, "  %s\n", wrap(f.Detail, 2))
 		}
 		for i, u := range f.URLs {
 			if i == 5 {
@@ -79,12 +109,12 @@ func printReport(out io.Writer, r *check.Report, compared bool) {
 			fmt.Fprintf(out, "  %s\n", p.in("4", u))
 		}
 		if f.Proof != "" {
-			fmt.Fprintf(out, "\n  Proof:  %s\n", f.Proof)
+			fmt.Fprintf(out, "\n  Proof:  %s\n", wrap(f.Proof, 10))
 		} else {
 			fmt.Fprintf(out, "\n  Proof:  read in the configuration. It does not show from outside\n")
 		}
 		if f.Cause != "" {
-			fmt.Fprintf(out, "  Cause:  %s\n", f.Cause)
+			fmt.Fprintf(out, "  Cause:  %s\n", wrap(f.Cause, 10))
 		}
 		if f.Where != "" {
 			fmt.Fprintf(out, "  Where:  %s\n", f.Where)
@@ -114,10 +144,13 @@ func printReport(out io.Writer, r *check.Report, compared bool) {
 		}
 	}
 	fmt.Fprintf(out, " (%d requests)\n", r.Requests)
+	if short && len(r.Findings) > 0 {
+		fmt.Fprintln(out, "Run it without --short for the proof, the cause and the fix of each one.")
+	}
 	if len(r.Notes) > 0 {
 		fmt.Fprintf(out, "\nGood to know:\n")
 		for _, n := range r.Notes {
-			fmt.Fprintf(out, "  - %s\n", strings.ReplaceAll(n, "\n", "\n    "))
+			fmt.Fprintf(out, "  - %s\n", wrap(strings.ReplaceAll(n, "\n", " "), 4))
 		}
 	}
 	fmt.Fprintln(out)

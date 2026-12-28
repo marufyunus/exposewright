@@ -47,50 +47,52 @@ With Go: `go install github.com/marufyunus/exposewright@latest`
 
 ## Use
 
-**The server has SSH**, on Linux or Windows:
+Run it without anything, and it asks what it needs to know:
 
 ```sh
-exposewright check https://example.com --via admin@web1 --sudo
+exposewright
 ```
 
-**A Windows server with PowerShell remoting (WinRM)**, from a Windows machine:
+Or say it in one line: the website, and the way to its server.
 
-```powershell
-.\exposewright.exe check https://example.com --winrm web1
-```
+| Your server | |
+|---|---|
+| has SSH, on Linux or Windows | `exposewright example.com admin@web1` |
+| has PowerShell remoting (WinRM), and you are on Windows | `exposewright example.com --winrm web1` |
+| is the machine you are on | `exposewright example.com --local` |
+| has none of these | use a script, see below |
+| is out of reach | `exposewright example.com` looks at encryption, headers and methods only |
 
-**No SSH and no WinRM.** Run one small script on the server. It needs only PowerShell or Python, and it is plain text that you can read first. Take the file it writes to your own machine and scan from there:
+Add `--short` for the list of problems without the details.
 
-```powershell
-# on the Windows server, as administrator
-powershell -ExecutionPolicy Bypass -File collect.ps1
-```
+### A server without SSH or WinRM
 
-```sh
-# or on any server with Python 3.6 or later
-sudo python3 collect.py
-```
+One small script reads the server. It needs only PowerShell or Python, and it is plain text that you can read first.
 
-```sh
-# on your own machine
-exposewright check https://example.com --snapshot exposewright-WEB1.json
-```
+1. Get the script: `exposewright script powershell`, or `exposewright script python`. Both are in the release too.
+2. Copy it to the server and run it there, as administrator or root:
 
-Both scripts are in the release. You can also print them with `exposewright script powershell` or `exposewright script python`.
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File collect.ps1
+   ```
 
-**No access at all.** This looks at encryption, headers and methods only:
+   ```sh
+   sudo python3 collect.py
+   ```
 
-```sh
-exposewright check https://example.com
-```
+3. Copy the file it writes back to your machine, and scan from there:
+
+   ```sh
+   exposewright example.com exposewright-WEB1.json
+   ```
 
 ![exposewright finds that an ASP.NET login on IIS does not cover plain files](docs/iis.svg)
 
 ## In a pipeline
 
 ```sh
-exposewright check https://example.com --via admin@web1 --json > today.json
-exposewright check https://example.com --via admin@web1 --baseline last.json --fail-on-new
+exposewright example.com admin@web1 --json > today.json
+exposewright example.com admin@web1 --baseline last.json --fail-on-new
 ```
 
 The exit code is 0 when nothing was found, 1 for problems and 2 when the scan didn't work. `--fail-on high` looks at serious ones only.

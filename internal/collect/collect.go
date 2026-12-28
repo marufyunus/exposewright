@@ -78,9 +78,13 @@ func Local() (*snap.Snapshot, error) {
 	return run(Python(), "python3", "-", "--out", "-")
 }
 
+// asRoot uses sudo where that works without a password, and says nothing
+// otherwise. The snapshot tells whether it was enough.
+const asRoot = `if [ "$(id -u)" != 0 ] && sudo -n true </dev/null >/dev/null 2>&1; then sudo -n python3 - --out -; else python3 - --out -; fi`
+
 // SSH reads another machine through the ssh program, with its keys, agent and
 // settings.
-func SSH(host string, port string, sudo bool) (*snap.Snapshot, error) {
+func SSH(host string, port string) (*snap.Snapshot, error) {
 	if strings.HasPrefix(host, "-") {
 		return nil, errors.New("this is not a host name: " + host)
 	}
@@ -88,9 +92,18 @@ func SSH(host string, port string, sudo bool) (*snap.Snapshot, error) {
 	if port != "" {
 		base = append(base, "-p", port)
 	}
+	if runtime.GOOS != "windows" { // share one login, so that it asks for a password only once
+		if dir, err := os.MkdirTemp("", "ew"); err == nil {
+			share := []string{"-o", "ControlPath=" + dir + "/%C"}
+			base = append(base, append(share, "-o", "ControlMaster=auto", "-o", "ControlPersist=60")...)
+			defer func() {
+				exec.Command("ssh", append(share, "-O", "exit", host)...).Run()
+				os.RemoveAll(dir)
+			}()
+		}
+	}
 	base = append(base, host)
 	probe := exec.Command("ssh", append(base, "uname -s")...)
-	probe.Stdin = os.Stdin
 	var problems bytes.Buffer
 	probe.Stderr = &problems
 	err := probe.Run()
@@ -101,11 +114,7 @@ func SSH(host string, port string, sudo bool) (*snap.Snapshot, error) {
 	if err != nil { // no uname, so this is Windows
 		return run(PowerShell(), "ssh", append(base, strings.Join(powershellCommand(), " "))...)
 	}
-	command := "python3 - --out -"
-	if sudo {
-		command = "sudo -n " + command
-	}
-	return run(Python(), "ssh", append(base, command)...)
+	return run(Python(), "ssh", append(base, asRoot)...)
 }
 
 // WinRM reads another Windows machine through PowerShell remoting. That needs

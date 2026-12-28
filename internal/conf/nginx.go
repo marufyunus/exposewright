@@ -4,6 +4,7 @@
 package conf
 
 import (
+	"fmt"
 	"net/url"
 	"path"
 	"regexp"
@@ -542,8 +543,12 @@ func (n *nginxSite) whyNoHeader(s *Site, h Header, target string) Cause {
 	return c
 }
 
-func (n *nginxSite) headerFix(s *Site, name, value string) string {
-	return "add_header " + name + " \"" + value + "\" always;"
+func (n *nginxSite) headerFix(s *Site, headers [][2]string) string {
+	var lines []string
+	for _, h := range headers {
+		lines = append(lines, fmt.Sprintf("add_header %s \"%s\" always;", h[0], h[1]))
+	}
+	return strings.Join(lines, "\n")
 }
 
 func (n *nginxSite) tlsFix(s *Site) Cause {

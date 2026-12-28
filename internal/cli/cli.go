@@ -10,7 +10,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"runtime"
 	"strings"
 	"time"
 
@@ -23,20 +22,21 @@ import (
 const usage = `exposewright finds what strangers can get from your web server, proves it,
 and names the setting to change. It works with nginx, Apache and IIS.
 
-Usage:
-  exposewright check <address> [where the server is] [options]
-  exposewright script powershell|python
-  exposewright version
+  exposewright                                 asks you what it needs
 
-Where the server is (pick one):
-  --via user@server      read it over SSH, on Linux or Windows
-  --winrm server         read it over PowerShell remoting, from a Windows machine
-  --local                read this machine
-  --snapshot file.json   use the file that a script made on the server
-  (none)                 look from outside only
+  exposewright example.com admin@web1          read the server over SSH
+  exposewright example.com exposewright-WEB1.json
+                                               use the file from a script
+  exposewright example.com --local             the server is this machine
+  exposewright example.com --winrm web1        PowerShell remoting, from Windows
+  exposewright example.com                     look from outside only
+
+  exposewright script powershell               save the script for a Windows server
+  exposewright script python                   save the script for any other server
 
 Options:
-  --sudo                 use sudo on the server (with --via)
+  --short                only the list of problems
+  --json                 print the result as JSON
   --port N               SSH port
   --user name            ask for the password of this user (with --winrm)
   --address IP           connect here instead of looking up the name
@@ -44,7 +44,6 @@ Options:
   --rate N               most requests per second (default 20)
   --timeout 10s          how long to wait for each answer
   --ignore ID            leave out a finding, by its ID or address; can be repeated
-  --json                 print the result as JSON
   --fail-on LEVEL        exit with 1 only from this level: low, medium, high
   --baseline old.json    mark what is new since an earlier --json result
   --fail-on-new          exit with 1 only for new findings (with --baseline)
@@ -80,8 +79,11 @@ func Main(args []string, version string, out, problems io.Writer) int {
 	case "script":
 		return script(args[1:], out, problems)
 	case "check":
+		args = args[1:]
 	default:
-		return fail(fmt.Errorf("there is no command %q. Run exposewright help", args[0]))
+		if !strings.HasPrefix(args[0], "-") && !strings.ContainsAny(args[0], ".:") {
+			return fail(fmt.Errorf("%q is neither a website nor a command. Run exposewright help", args[0]))
+		}
 	}
 
 	f := flag.NewFlagSet("check", flag.ContinueOnError)
@@ -89,13 +91,13 @@ func Main(args []string, version string, out, problems io.Writer) int {
 	f.Usage = func() { fmt.Fprint(problems, usage) }
 	var ignore list
 	via, winrm, local, file := f.String("via", "", ""), f.String("winrm", "", ""), f.Bool("local", false, ""), f.String("snapshot", "", "")
-	sudo, port, user := f.Bool("sudo", false, ""), f.String("port", "", ""), f.String("user", "", "")
+	port, user, short := f.String("port", "", ""), f.String("user", "", ""), f.Bool("short", false, "")
 	address, origin, rate := f.String("address", "", ""), f.String("origin", "", ""), f.Int("rate", 20, "")
 	timeout, asJSON := f.Duration("timeout", 10*time.Second, ""), f.Bool("json", false, "")
 	failOn, baseline, failNew := f.String("fail-on", "low", ""), f.String("baseline", "", ""), f.Bool("fail-on-new", false, "")
 	f.Var(&ignore, "ignore", "")
 	var words []string
-	for rest := args[1:]; len(rest) > 0; { // options may come before or after the address
+	for rest := args; len(rest) > 0; { // options may come before or after the address
 		if err := f.Parse(rest); err != nil {
 			if err == flag.ErrHelp {
 				return 0
@@ -106,8 +108,15 @@ func Main(args []string, version string, out, problems io.Writer) int {
 			words, rest = append(words, rest[0]), rest[1:]
 		}
 	}
+	if len(words) == 2 { // the server, without the name of an option
+		if strings.HasSuffix(strings.ToLower(words[1]), ".json") {
+			*file, words = words[1], words[:1]
+		} else if *via == "" {
+			*via, words = words[1], words[:1]
+		}
+	}
 	if len(words) != 1 {
-		return fail(fmt.Errorf("give one address, such as: exposewright check https://example.com --via admin@web1"))
+		return fail(fmt.Errorf("give a website and the way to its server, such as: exposewright example.com admin@web1"))
 	}
 	levels := map[string]int{"low": 1, "medium": 2, "high": 3}
 	if levels[*failOn] == 0 {
@@ -142,9 +151,12 @@ func Main(args []string, version string, out, problems io.Writer) int {
 
 	var inside *snap.Snapshot
 	var err error
+	if !*asJSON && *via+*winrm != "" {
+		fmt.Fprintf(problems, "Reading %s ...\n", *via+*winrm)
+	}
 	switch {
 	case *via != "":
-		inside, err = collect.SSH(*via, *port, *sudo)
+		inside, err = collect.SSH(*via, *port)
 	case *winrm != "":
 		inside, err = collect.WinRM(*winrm, *user)
 	case *local:
@@ -170,7 +182,7 @@ func Main(args []string, version string, out, problems io.Writer) int {
 			return fail(err)
 		}
 	} else {
-		printReport(out, report, old != nil)
+		printReport(out, report, old != nil, *short)
 	}
 	for _, x := range report.Findings {
 		if levels[x.Severity] >= levels[*failOn] && (!*failNew || x.New) {
@@ -200,24 +212,44 @@ func mark(now, old *check.Report) {
 	}
 }
 
+// script saves a script and says how to use it.
 func script(args []string, out, problems io.Writer) int {
-	kind := ""
-	if len(args) == 1 {
-		kind = args[0]
+	kind, show := "", false
+	for _, a := range args {
+		if a == "--print" {
+			show = true
+		} else {
+			kind += a
+		}
 	}
-	text := ""
+	name, text := "", ""
 	switch kind {
 	case "powershell":
-		text = collect.PowerShell()
+		name, text = "collect.ps1", collect.PowerShell()
 	case "python":
-		text = collect.Python()
+		name, text = "collect.py", collect.Python()
 	default:
 		fmt.Fprintln(problems, "exposewright: say which one: exposewright script powershell, or exposewright script python")
 		return 2
 	}
-	if kind == "powershell" && runtime.GOOS == "windows" {
-		text = strings.ReplaceAll(text, "\n", "\r\n")
+	if show {
+		fmt.Fprint(out, text)
+		return 0
 	}
-	fmt.Fprint(out, text)
+	if err := os.WriteFile(name, []byte(text), 0o644); err != nil {
+		fmt.Fprintln(problems, "exposewright:", err)
+		return 2
+	}
+	printSteps(out, name)
 	return 0
+}
+
+func printSteps(out io.Writer, name string) {
+	how := "  2. Run it there:\n\n       sudo python3 collect.py\n"
+	if name == "collect.ps1" {
+		how = "  2. Open PowerShell there as administrator, go to that folder, and run:\n\n       powershell -ExecutionPolicy Bypass -File collect.ps1\n"
+	}
+	fmt.Fprintf(out, "Saved %s. It only reads, and leaves passwords out.\n\n  1. Copy it to the server.\n%s\n"+
+		"  3. Copy the file that it writes (exposewright-<name>.json) back here, and run:\n\n"+
+		"       exposewright <your website> exposewright-<name>.json\n", name, how)
 }

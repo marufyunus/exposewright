@@ -119,7 +119,7 @@ type engine interface {
 	whyListed(s *Site, url, dir string) Cause
 	whyRuleFails(s *Site, r Rule, url string) Cause
 	whyNoHeader(s *Site, h Header, url string) Cause
-	headerFix(s *Site, name, value string) string
+	headerFix(s *Site, headers [][2]string) string
 	tlsFix(s *Site) Cause
 	extra(s *Site) []Extra
 }
@@ -138,7 +138,7 @@ func (s *Site) WhyServed(url, file string) Cause       { return s.engine.whyServ
 func (s *Site) WhyListed(url, dir string) Cause        { return s.engine.whyListed(s, url, dir) }
 func (s *Site) WhyRuleFails(r Rule, url string) Cause  { return s.engine.whyRuleFails(s, r, url) }
 func (s *Site) WhyNoHeader(h Header, url string) Cause { return s.engine.whyNoHeader(s, h, url) }
-func (s *Site) HeaderFix(name, value string) string    { return s.engine.headerFix(s, name, value) }
+func (s *Site) HeaderFix(headers [][2]string) string   { return s.engine.headerFix(s, headers) }
 func (s *Site) TLSFix() Cause                          { return s.engine.tlsFix(s) }
 func (s *Site) Extras() []Extra                        { return s.engine.extra(s) }
 

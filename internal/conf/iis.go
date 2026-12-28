@@ -284,6 +284,9 @@ func (e *iis) rules(s *Site) {
 	}
 }
 
+// once reminds of the rule that breaks most hand-made changes to web.config.
+const once = "<!-- in web.config. Add only what is missing: IIS stops with error 500 if an element is there twice -->\n"
+
 func (e *iis) whyServed(s *Site, target, file string) Cause {
 	c := Cause{Pos: s.Pos, Text: "Nothing in the request filtering of this site refuses the file"}
 	ext := strings.ToLower(path.Ext(file))
@@ -306,7 +309,7 @@ func (e *iis) whyServed(s *Site, target, file string) Cause {
 	}
 	base := path.Base(file)
 	if ext != "." && ext != base && !strings.Contains("|.zip|.txt|.json|.xml|.html|.7z|.gz|", "|"+ext+"|") {
-		c.Fix = "<system.webServer>\n  <security>\n    <requestFiltering>\n      <fileExtensions>\n        <add fileExtension=\"" + ext + "\" allowed=\"false\" />\n      </fileExtensions>\n    </requestFiltering>\n  </security>\n</system.webServer>"
+		c.Fix = once + "<system.webServer>\n  <security>\n    <requestFiltering>\n      <fileExtensions>\n        <add fileExtension=\"" + ext + "\" allowed=\"false\" />\n      </fileExtensions>\n    </requestFiltering>\n  </security>\n</system.webServer>"
 	} else {
 		if strings.Contains(target, "/.") {
 			for _, part := range strings.Split(target, "/") {
@@ -316,14 +319,14 @@ func (e *iis) whyServed(s *Site, target, file string) Cause {
 				}
 			}
 		}
-		c.Fix = "<system.webServer>\n  <security>\n    <requestFiltering>\n      <hiddenSegments>\n        <add segment=\"" + base + "\" />\n      </hiddenSegments>\n    </requestFiltering>\n  </security>\n</system.webServer>"
+		c.Fix = once + "<system.webServer>\n  <security>\n    <requestFiltering>\n      <hiddenSegments>\n        <add segment=\"" + base + "\" />\n      </hiddenSegments>\n    </requestFiltering>\n  </security>\n</system.webServer>"
 	}
 	return c
 }
 
 func (e *iis) whyListed(s *Site, target, dir string) Cause {
 	_, pos := e.value(target, "enabled", "system.webServer", "directoryBrowse")
-	return Cause{Text: "Directory browsing is on", Pos: pos, Fix: "<system.webServer>\n  <directoryBrowse enabled=\"false\" />\n</system.webServer>"}
+	return Cause{Text: "Directory browsing is on", Pos: pos, Fix: once + "<system.webServer>\n  <directoryBrowse enabled=\"false\" />\n</system.webServer>"}
 }
 
 func (e *iis) whyRuleFails(s *Site, r Rule, target string) Cause {
@@ -333,7 +336,7 @@ func (e *iis) whyRuleFails(s *Site, r Rule, target string) Cause {
 			for _, a := range l.at.find("system.web", "authorization") {
 				if a.pos == r.Pos {
 					c.Text = "Rules under system.web only cover ASP.NET pages. IIS hands out all other files without asking"
-					c.Fix = "<system.webServer>\n  <security>\n    <authorization>\n      <remove users=\"*\" roles=\"\" verbs=\"\" />\n      <add accessType=\"Deny\" users=\"?\" />\n      <add accessType=\"Allow\" users=\"*\" />\n    </authorization>\n  </security>\n</system.webServer>\n" +
+					c.Fix = once + "<system.webServer>\n  <security>\n    <authorization>\n      <remove users=\"*\" roles=\"\" verbs=\"\" />\n      <add accessType=\"Deny\" users=\"?\" />\n      <add accessType=\"Allow\" users=\"*\" />\n    </authorization>\n  </security>\n</system.webServer>\n" +
 						"(needs the Windows feature \"URL Authorization\", Web-Url-Auth)"
 				}
 			}
@@ -352,8 +355,12 @@ func (e *iis) whyNoHeader(s *Site, h Header, target string) Cause {
 	return Cause{Pos: h.Pos, Text: "It is set here, but does not reach the visitor. The program behind this address or a proxy may remove it"}
 }
 
-func (e *iis) headerFix(s *Site, name, value string) string {
-	return "<system.webServer>\n  <httpProtocol>\n    <customHeaders>\n      <add name=\"" + name + "\" value=\"" + value + "\" />\n    </customHeaders>\n  </httpProtocol>\n</system.webServer>"
+func (e *iis) headerFix(s *Site, headers [][2]string) string {
+	fix := once + "<system.webServer>\n  <httpProtocol>\n    <customHeaders>\n"
+	for _, h := range headers {
+		fix += "      <add name=\"" + h[0] + "\" value=\"" + h[1] + "\" />\n"
+	}
+	return fix + "    </customHeaders>\n  </httpProtocol>\n</system.webServer>"
 }
 
 func (e *iis) tlsFix(s *Site) Cause {
