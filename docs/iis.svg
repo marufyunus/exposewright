@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="950" height="1084" viewBox="0 0 950 1084" role="img" aria-label="exposewright intranet.example.com exposewright-WEB2.json">
+<rect width="950" height="1084" rx="10" fill="#0d1117"/>
+<circle cx="22" cy="20" r="6" fill="#ff5f56"/><circle cx="42" cy="20" r="6" fill="#ffbd2e"/><circle cx="62" cy="20" r="6" fill="#27c93f"/>
+<g font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="14" fill="#e6edf3" xml:space="preserve">
+<text x="24.0" y="56" textLength="8.4" font-weight="700" fill="#7ee787">$</text>
+<text x="40.9" y="56" textLength="472.1">exposewright intranet.example.com exposewright-WEB2.json</text>
+<text x="24.0" y="96" textLength="227.6" font-weight="700">http://intranet.example.com</text>
+<text x="251.6" y="96" textLength="429.9">, seen from outside and from inside WEB2 (IIS 10.0)</text>
+<text x="40.9" y="136" textLength="8.4" font-weight="700" fill="#7ee787">✓</text>
+<text x="57.7" y="136" textLength="404.6">Same server: a file from WEB2 came back the same</text>
+<text x="40.9" y="156" textLength="8.4" font-weight="700" fill="#ff7b72">✗</text>
+<text x="57.7" y="156" textLength="337.2">Encryption: this address uses plain http</text>
+<text x="40.9" y="176" textLength="8.4" font-weight="700" fill="#ff7b72">✗</text>
+<text x="57.7" y="176" textLength="328.8">Private files: 5 of 5 can be downloaded</text>
+<text x="40.9" y="196" textLength="8.4" font-weight="700" fill="#ff7b72">✗</text>
+<text x="57.7" y="196" textLength="446.8">Folders without a start page: 2 of 2 show their files</text>
+<text x="40.9" y="216" textLength="8.4" font-weight="700" fill="#ff7b72">✗</text>
+<text x="57.7" y="216" textLength="286.6">Closed areas: 1 of 9 can be opened</text>
+<text x="40.9" y="236" textLength="8.4" font-weight="700" fill="#ff7b72">✗</text>
+<text x="57.7" y="236" textLength="303.5">Security headers: 3 of 4 are missing</text>
+<text x="24.0" y="276" textLength="33.7" font-weight="700" fill="#ff7b72">HIGH</text>
+<text x="74.6" y="276" textLength="311.9" font-weight="700">Anyone can download a database backup</text>
+<text x="40.9" y="296" textLength="320.3" font-weight="700">http://intranet.example.com/old/db.sql</text>
+<text x="40.9" y="336" textLength="50.6">Proof:</text>
+<text x="108.3" y="336" textLength="615.4">GET /old/db.sql returned 200 and the same file as on the server, 31 bytes</text>
+<text x="40.9" y="356" textLength="50.6">Cause:</text>
+<text x="108.3" y="356" textLength="716.5">A mimeMap for &quot;.*&quot; makes IIS serve files of any type. Without it, IIS refuses unknown</text>
+<text x="108.3" y="376" textLength="42.1">types</text>
+<text x="40.9" y="396" textLength="50.6">Where:</text>
+<text x="108.3" y="396" textLength="320.3">C:\inetpub\intranet\web.config line 21</text>
+<text x="40.9" y="416" textLength="33.7">Fix:</text>
+<text x="57.7" y="436" textLength="868.3" font-weight="700" fill="#7ee787">&lt;!-- in web.config. Add only what is missing: IIS stops with error 500 if an element is there twice --&gt;</text>
+<text x="57.7" y="456" textLength="151.7">&lt;system.webServer&gt;</text>
+<text x="74.6" y="476" textLength="84.3">&lt;security&gt;</text>
+<text x="91.4" y="496" textLength="151.7">&lt;requestFiltering&gt;</text>
+<text x="108.3" y="516" textLength="134.9">&lt;fileExtensions&gt;</text>
+<text x="125.2" y="536" textLength="370.9">&lt;add fileExtension=&quot;.sql&quot; allowed=&quot;false&quot; /&gt;</text>
+<text x="108.3" y="556" textLength="143.3">&lt;/fileExtensions&gt;</text>
+<text x="91.4" y="576" textLength="160.2">&lt;/requestFiltering&gt;</text>
+<text x="74.6" y="596" textLength="92.7">&lt;/security&gt;</text>
+<text x="57.7" y="616" textLength="160.2">&lt;/system.webServer&gt;</text>
+<text x="40.9" y="636" textLength="134.9" font-weight="700">ID: exposed-file</text>
+<text x="24.0" y="676" textLength="33.7" font-weight="700" fill="#ff7b72">HIGH</text>
+<text x="74.6" y="676" textLength="497.4" font-weight="700">The area /members is open, although a login should close it</text>
+<text x="40.9" y="696" textLength="370.9" font-weight="700">http://intranet.example.com/members/list.txt</text>
+<text x="40.9" y="736" textLength="50.6">Proof:</text>
+<text x="108.3" y="736" textLength="581.7">GET /members/list.txt returned 200 and the same file as on the server</text>
+<text x="40.9" y="756" textLength="50.6">Cause:</text>
+<text x="108.3" y="756" textLength="725.0">Rules under system.web only cover ASP.NET pages. IIS hands out all other files without</text>
+<text x="108.3" y="776" textLength="50.6">asking</text>
+<text x="40.9" y="796" textLength="50.6">Where:</text>
+<text x="108.3" y="796" textLength="311.9">C:\inetpub\intranet\web.config line 8</text>
+<text x="40.9" y="816" textLength="33.7">Fix:</text>
+<text x="57.7" y="836" textLength="868.3" font-weight="700" fill="#7ee787">&lt;!-- in web.config. Add only what is missing: IIS stops with error 500 if an element is there twice --&gt;</text>
+<text x="57.7" y="856" textLength="151.7">&lt;system.webServer&gt;</text>
+<text x="74.6" y="876" textLength="84.3">&lt;security&gt;</text>
+<text x="91.4" y="896" textLength="126.4">&lt;authorization&gt;</text>
+<text x="108.3" y="916" textLength="320.3">&lt;remove users=&quot;*&quot; roles=&quot;&quot; verbs=&quot;&quot; /&gt;</text>
+<text x="108.3" y="936" textLength="295.1">&lt;add accessType=&quot;Deny&quot; users=&quot;?&quot; /&gt;</text>
+<text x="108.3" y="956" textLength="303.5">&lt;add accessType=&quot;Allow&quot; users=&quot;*&quot; /&gt;</text>
+<text x="91.4" y="976" textLength="134.9">&lt;/authorization&gt;</text>
+<text x="74.6" y="996" textLength="92.7">&lt;/security&gt;</text>
+<text x="57.7" y="1016" textLength="160.2">&lt;/system.webServer&gt;</text>
+<text x="57.7" y="1036" textLength="514.2">(needs the Windows feature &quot;URL Authorization&quot;, Web-Url-Auth)</text>
+<text x="40.9" y="1056" textLength="109.6" font-weight="700">ID: open-rule</text>
+</g></svg>

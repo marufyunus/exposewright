@@ -43,6 +43,8 @@ chmod +x exposewright
 Invoke-WebRequest https://github.com/marufyunus/exposewright/releases/latest/download/exposewright-windows-amd64.exe -OutFile exposewright.exe
 ```
 
+From the folder you saved it in, the command is `./exposewright` on Linux and macOS, and `.\exposewright.exe` on Windows.
+
 With Go: `go install github.com/marufyunus/exposewright@latest`
 
 ## Use
@@ -100,9 +102,11 @@ The exit code is 0 when nothing was found, 1 for problems and 2 when the scan di
 ## Careful by design
 
 - **It changes nothing.** The scripts only read, and the scan never sends data, logs in or tries passwords.
-- **It keeps secrets out.** Passwords, keys and comments are removed on the server, before anything is written or sent. File contents never leave it, only names, sizes and a short fingerprint.
+- **It keeps secrets out.** Passwords, keys and comments are removed on the server, before anything is written or sent. What is in your web files never leaves it, only names, sizes and a short fingerprint.
 - **It checks that the site is yours.** With access to a server, it only tests names that are in the configuration of that server.
 - **It is polite.** 20 requests per second at most, unless you say otherwise.
+
+Before you change a setting, keep a copy of the file, and check it with `nginx -t` or `apachectl configtest`.
 
 The file from the server still shows how your sites are built, so treat it like a configuration file. Only scan servers that are yours or that you may test.
 

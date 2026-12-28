@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="831" height="824" viewBox="0 0 831 824" role="img" aria-label="exposewright shop.example.com admin@web1">
+<rect width="831" height="824" rx="10" fill="#0d1117"/>
+<circle cx="22" cy="20" r="6" fill="#ff5f56"/><circle cx="42" cy="20" r="6" fill="#ffbd2e"/><circle cx="62" cy="20" r="6" fill="#27c93f"/>
+<g font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="14" fill="#e6edf3" xml:space="preserve">
+<text x="24.0" y="56" textLength="8.4" font-weight="700" fill="#7ee787">$</text>
+<text x="40.9" y="56" textLength="337.2">exposewright shop.example.com admin@web1</text>
+<text x="24.0" y="96" textLength="193.9" font-weight="700">http://shop.example.com</text>
+<text x="217.9" y="96" textLength="463.6">, seen from outside and from inside web1 (nginx 1.28.3)</text>
+<text x="40.9" y="136" textLength="8.4" font-weight="700" fill="#7ee787">✓</text>
+<text x="57.7" y="136" textLength="404.6">Same server: a file from web1 came back the same</text>
+<text x="40.9" y="156" textLength="8.4" font-weight="700" fill="#ff7b72">✗</text>
+<text x="57.7" y="156" textLength="337.2">Encryption: this address uses plain http</text>
+<text x="40.9" y="176" textLength="8.4" font-weight="700" fill="#ff7b72">✗</text>
+<text x="57.7" y="176" textLength="328.8">Private files: 4 of 4 can be downloaded</text>
+<text x="40.9" y="196" textLength="8.4" font-weight="700" fill="#ff7b72">✗</text>
+<text x="57.7" y="196" textLength="446.8">Folders without a start page: 1 of 2 show their files</text>
+<text x="40.9" y="216" textLength="8.4" font-weight="700" fill="#ff7b72">✗</text>
+<text x="57.7" y="216" textLength="286.6">Closed areas: 2 of 3 can be opened</text>
+<text x="40.9" y="236" textLength="8.4" font-weight="700" fill="#ff7b72">✗</text>
+<text x="57.7" y="236" textLength="429.9">Programs behind the site: 1 can be reached directly</text>
+<text x="40.9" y="256" textLength="8.4" font-weight="700" fill="#ff7b72">✗</text>
+<text x="57.7" y="256" textLength="497.4">Other sites on this server: 2, of which 2 should not answer</text>
+<text x="40.9" y="276" textLength="8.4" font-weight="700" fill="#ff7b72">✗</text>
+<text x="57.7" y="276" textLength="362.5">Security headers: some are set but get lost</text>
+<text x="24.0" y="316" textLength="33.7" font-weight="700" fill="#ff7b72">HIGH</text>
+<text x="74.6" y="316" textLength="311.9" font-weight="700">Anyone can download a database backup</text>
+<text x="40.9" y="336" textLength="286.6" font-weight="700">http://shop.example.com/old/db.sql</text>
+<text x="40.9" y="376" textLength="50.6">Proof:</text>
+<text x="108.3" y="376" textLength="615.4">GET /old/db.sql returned 200 and the same file as on the server, 31 bytes</text>
+<text x="40.9" y="396" textLength="50.6">Cause:</text>
+<text x="108.3" y="396" textLength="649.1">The rules in /srv/www/shop/old/.htaccess do nothing here: nginx does not read</text>
+<text x="108.3" y="416" textLength="699.7">.htaccess files. No location handles this address, so the site just serves the file</text>
+<text x="40.9" y="436" textLength="50.6">Where:</text>
+<text x="108.3" y="436" textLength="286.6">/etc/nginx/conf.d/shop.conf line 7</text>
+<text x="40.9" y="456" textLength="33.7">Fix:</text>
+<text x="57.7" y="476" textLength="362.5" font-weight="700" fill="#7ee787"># in the server block that starts at line 7</text>
+<text x="57.7" y="496" textLength="716.5">location ~* \.(bak|backup|old|orig|save|swp|sql|dump|log|key|pem|pfx|inc|conf|ini)$ {</text>
+<text x="91.4" y="516" textLength="75.9">deny all;</text>
+<text x="57.7" y="536" textLength="8.4">}</text>
+<text x="40.9" y="556" textLength="134.9" font-weight="700">ID: exposed-file</text>
+<text x="24.0" y="596" textLength="33.7" font-weight="700" fill="#ff7b72">HIGH</text>
+<text x="74.6" y="596" textLength="505.8" font-weight="700">The area /private/ is open, although a login should close it</text>
+<text x="40.9" y="616" textLength="337.2" font-weight="700">http://shop.example.com/private/logo.png</text>
+<text x="40.9" y="656" textLength="50.6">Proof:</text>
+<text x="108.3" y="656" textLength="581.7">GET /private/logo.png returned 200 and the same file as on the server</text>
+<text x="40.9" y="676" textLength="50.6">Cause:</text>
+<text x="108.3" y="676" textLength="699.7">nginx uses &quot;location ~* \.(png|jpg)$&quot; for this address (/etc/nginx/conf.d/shop.conf</text>
+<text x="108.3" y="696" textLength="598.5">line 30), which has no such rule. Pattern locations win over plain ones</text>
+<text x="40.9" y="716" textLength="50.6">Where:</text>
+<text x="108.3" y="716" textLength="295.1">/etc/nginx/conf.d/shop.conf line 25</text>
+<text x="40.9" y="736" textLength="33.7">Fix:</text>
+<text x="57.7" y="756" textLength="370.9" font-weight="700" fill="#7ee787"># at line 25, so that patterns no longer win</text>
+<text x="57.7" y="776" textLength="193.9">location ^~ /private/ {</text>
+<text x="40.9" y="796" textLength="109.6" font-weight="700">ID: open-rule</text>
+</g></svg>
